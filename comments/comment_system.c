@@ -187,3 +187,63 @@ int addRootComment(CommentSystem* system, CommentNode* comment) {
     printf("主评论添加成功！\n");
     return 1;
 }
+
+/* ==================== 第四阶段：树的遍历 ==================== */
+
+// 前序遍历：先显示当前评论，再显示子评论
+void displayComment(CommentNode* node, int indent) {
+    if (node == NULL) {
+        return;
+    }
+
+    // 打印缩进（表示层级），每层缩进2个空格
+    for (int i = 0; i < indent; i++) {
+        printf("  ");
+    }
+
+    // 显示评论内容
+    printf("[%s] %s (点赞: %d, ID: %d)\n",
+           node->author,
+           node->content,
+           node->likeCount,
+           node->id);
+
+    // 递归显示所有子评论
+    for (int i = 0; i < node->childCount; i++) {
+        displayComment(node->children[i], indent + 1);
+    }
+}
+
+// 后序遍历：先处理子节点，再处理当前节点（用于删除等自底向上的操作）
+void postOrderTraverse(CommentNode* node, void (*visit)(CommentNode*)) {
+    if (node == NULL || visit == NULL) {
+        return;
+    }
+
+    // 先遍历所有子节点
+    for (int i = 0; i < node->childCount; i++) {
+        postOrderTraverse(node->children[i], visit);
+    }
+
+    // 再处理当前节点
+    visit(node);
+}
+
+// 显示所有主评论及其回复
+void displayAllComments(CommentSystem* system) {
+    if (system == NULL) {
+        return;
+    }
+
+    if (system->rootCount == 0) {
+        printf("暂无评论！\n");
+        return;
+    }
+
+    printf("\n========== 评论列表 ==========\n");
+    for (int i = 0; i < system->rootCount; i++) {
+        printf("\n--- 主评论 %d ---\n", i + 1);
+        displayComment(system->rootComments[i], 0);
+    }
+    printf("\n==============================\n\n");
+}
