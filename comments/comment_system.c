@@ -1,7 +1,8 @@
 /**
  * 模拟抖音评论系统
  * 数据结构：多叉树（N-ary Tree），主评论构成森林
- * 已完成：第一阶段（常量定义）、第二阶段（结构体）、第三阶段（基本操作）
+ * 已完成：第一阶段（常量定义）、第二阶段（结构体）、第三阶段（基本操作）、
+ *         第四阶段（遍历显示）
  */
 
 #include <stdio.h>   // 用于输入输出（printf, scanf, fgets等）
@@ -13,6 +14,8 @@
 #define MAX_AUTHOR_LEN 64         // 作者名称最大长度
 #define MAX_DEPTH 3               // 最大嵌套深度（抖音限制3层）
 #define INIT_CHILDREN_CAPACITY 4  // 初始子节点数组容量
+#define INDENT_UNIT "  "          // 每层缩进的字符串（2个空格）
+#define AUTHOR_COLUMN_WIDTH 10    // 显示时作者名占用的列宽（不足补空格，保证各列对齐）
 
 /* ==================== 数据结构定义 ==================== */
 
@@ -79,6 +82,63 @@ static int isOnAncestorChain(const CommentNode* ancestor, const CommentNode* nod
         }
     }
     return 0;
+}
+
+// 计算 UTF-8 字符串在终端里的显示宽度（中文等全角字符占 2 列，英文数字占 1 列）
+static int textDisplayWidth(const char* text) {
+    if (text == NULL) {
+        return 0;
+    }
+
+    int width = 0;
+    const unsigned char* p = (const unsigned char*)text;
+
+    while (*p != '\0') {
+        int charLen = 1;
+        int charWidth = 1;
+
+        if ((*p & 0x80) == 0x00) {          // ASCII：1 字节
+            charLen = 1;
+        } else if ((*p & 0xE0) == 0xC0) {   // 2 字节（欧洲字母等）
+            charLen = 2;
+        } else if ((*p & 0xF0) == 0xE0) {   // 3 字节（中日韩文字）
+            charLen = 3;
+            charWidth = 2;
+        } else if ((*p & 0xF8) == 0xF0) {   // 4 字节（emoji 等）
+            charLen = 4;
+            charWidth = 2;
+        }
+
+        // 末尾被截断的多字节字符按实际剩余字节跳过，避免越界
+        for (int i = 1; i < charLen; i++) {
+            if (p[i] == '\0') {
+                charLen = i;
+                break;
+            }
+        }
+
+        width += charWidth;
+        p += charLen;
+    }
+
+    return width;
+}
+
+// 打印缩进（level 层，每层 INDENT_UNIT）
+static void printIndent(int level) {
+    for (int i = 0; i < level; i++) {
+        printf("%s", INDENT_UNIT);
+    }
+}
+
+// 打印作者名并补空格到固定列宽，使后面的内容各列对齐
+static void printAuthorPadded(const char* author) {
+    printf("%s", author);
+
+    int pad = AUTHOR_COLUMN_WIDTH - textDisplayWidth(author);
+    while (pad-- > 0) {
+        printf(" ");
+    }
 }
 
 /* ==================== 第三阶段：树的基本操作 ==================== */
@@ -169,6 +229,12 @@ int addRootComment(CommentSystem* system, CommentNode* comment) {
         return 0;
     }
 
+    // 已经是别人的回复了，不能再当作主评论加一次（否则父节点的子节点数组里留下悬空指针）
+    if (comment->parent != NULL) {
+        printf("该评论是其他评论的回复，不能作为主评论添加！\n");
+        return 0;
+    }
+
     // 检查是否需要扩展数组
     if (system->rootCount >= system->rootCapacity) {
         if (!growNodeArray(&system->rootComments, &system->rootCapacity)) {
@@ -176,7 +242,7 @@ int addRootComment(CommentSystem* system, CommentNode* comment) {
         }
     }
 
-    // 确保是主评论
+    // 主评论的父指针为空、深度为 0
     comment->parent = NULL;
     comment->depth = 0;
 
@@ -196,14 +262,13 @@ void displayComment(CommentNode* node, int indent) {
         return;
     }
 
-    // 打印缩进（表示层级），每层缩进2个空格
-    for (int i = 0; i < indent; i++) {
-        printf("  ");
-    }
+    // 打印缩进（表示层级），每层 2 个空格
+    printIndent((indent > 0) ? indent : 0);
 
-    // 显示评论内容
-    printf("[%s] %s (点赞: %d, ID: %d)\n",
-           node->author,
+    // 显示评论内容（作者名补齐到固定宽度，保证各列对齐）
+    printf("[");
+    printAuthorPadded(node->author);
+    printf("] %s (点赞: %d, ID: %d)\n",
            node->content,
            node->likeCount,
            node->id);
