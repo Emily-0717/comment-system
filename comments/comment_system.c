@@ -1,3 +1,9 @@
+/**
+ * 模拟抖音评论系统
+ * 数据结构：多叉树（N-ary Tree），主评论构成森林
+ * 已完成：第一阶段（常量定义）、第二阶段（结构体）、第三阶段（基本操作）
+ */
+
 #include <stdio.h>   // 用于输入输出（printf, scanf, fgets等）
 #include <stdlib.h>  // 用于动态内存分配（malloc, free, realloc）
 #include <string.h>  // 用于字符串操作（strcpy, strcmp, strlen等）
@@ -8,35 +14,48 @@
 #define MAX_DEPTH 3               // 最大嵌套深度（抖音限制3层）
 #define INIT_CHILDREN_CAPACITY 4  // 初始子节点数组容量
 
+/* ==================== 数据结构定义 ==================== */
+
 // 评论节点结构体（多叉树节点）
 typedef struct CommentNode {
-    int id;                        // 评论ID（唯一标识）
-    char content[MAX_CONTENT_LEN]; // 评论内容
-    char author[MAX_AUTHOR_LEN];   // 作者名称
-    time_t timestamp;              // 时间戳
-    int likeCount;                 // 点赞数
+    int id;                         // 评论ID（唯一标识）
+    char content[MAX_CONTENT_LEN];  // 评论内容
+    char author[MAX_AUTHOR_LEN];    // 作者名称
+    time_t timestamp;               // 时间戳
+    int likeCount;                  // 点赞数
 
     // 树结构部分
     struct CommentNode* parent;     // 父节点指针（NULL表示主评论）
-    struct CommentNode** children;   // 子节点数组（动态分配）
-
-    int childCount;                // 当前子节点数量
+    struct CommentNode** children;  // 子节点数组（动态分配）
+    int childCount;                 // 当前子节点数量
     int childCapacity;              // 子节点数组容量
-    int depth;                     // 嵌套深度（0表示主评论）
+    int depth;                      // 嵌套深度（0表示主评论）
 } CommentNode;
 
 // 评论系统结构体（管理所有评论）
 typedef struct {
-    CommentNode** rootComments;  // 主评论数组（森林）
-    int rootCount;               // 主评论数量
-    int rootCapacity;            // 主评论数组容量
-    int nextId;                  // 下一个可用的评论ID
+    CommentNode** rootComments;     // 主评论数组（森林）
+    int rootCount;                  // 主评论数量
+    int rootCapacity;               // 主评论数组容量
+    int nextId;                     // 下一个可用的评论ID
 } CommentSystem;
 
-// 扩展节点指针数组的容量（容量不足时按 2 倍增长）。成功返回1，失败返回0
-int growCommentArray(CommentNode*** array, int* capacity) {
+/* ==================== 内部工具函数 ==================== */
+
+// 限长拷贝字符串，src 为 NULL 时写入空串（避免 %s 传 NULL 的未定义行为）
+static void copyText(char* dest, size_t size, const char* src) {
+    snprintf(dest, size, "%s", (src == NULL) ? "" : src);
+}
+
+// 扩展节点指针数组容量：首次分配 INIT_CHILDREN_CAPACITY，之后按 2 倍增长。成功返回1
+static int growNodeArray(CommentNode*** array, int* capacity) {
+    if (array == NULL || capacity == NULL || *capacity < 0) {
+        return 0;
+    }
+
     int newCapacity = (*capacity == 0) ? INIT_CHILDREN_CAPACITY : (*capacity) * 2;
 
+    // realloc 失败时原数组保持有效，不能直接覆盖指针
     CommentNode** resized = (CommentNode**)realloc(
         *array,
         (size_t)newCapacity * sizeof(CommentNode*)
@@ -52,6 +71,18 @@ int growCommentArray(CommentNode*** array, int* capacity) {
     return 1;
 }
 
+// 判断 node 是否为 ancestor 的祖先链上成员（防止挂出环）
+static int isOnAncestorChain(const CommentNode* ancestor, const CommentNode* node) {
+    for (const CommentNode* cur = ancestor; cur != NULL; cur = cur->parent) {
+        if (cur == node) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* ==================== 第三阶段：树的基本操作 ==================== */
+
 // 创建新的评论节点
 CommentNode* createCommentNode(int id, const char* content, const char* author) {
     CommentNode* node = (CommentNode*)malloc(sizeof(CommentNode));
@@ -60,10 +91,10 @@ CommentNode* createCommentNode(int id, const char* content, const char* author) 
         return NULL;
     }
 
-    // 初始化基本字段（用 snprintf 限长拷贝，避免内容超长时越界）
+    // 初始化基本字段
     node->id = id;
-    snprintf(node->content, sizeof(node->content), "%s", content);
-    snprintf(node->author, sizeof(node->author), "%s", author);
+    copyText(node->content, sizeof(node->content), content);
+    copyText(node->author, sizeof(node->author), author);
     node->timestamp = time(NULL);
     node->likeCount = 0;
 
@@ -84,6 +115,18 @@ int addReply(CommentNode* parent, CommentNode* reply) {
         return 0;
     }
 
+    // 一个节点只能有一个父节点，避免同一节点被多次挂载
+    if (reply->parent != NULL) {
+        printf("该评论已有父节点，不能重复添加！\n");
+        return 0;
+    }
+
+    // 父节点不能是自己或自己的后代，否则形成环
+    if (isOnAncestorChain(parent, reply)) {
+        printf("不能把评论添加到它自己的子节点下！\n");
+        return 0;
+    }
+
     // 检查深度限制
     if (parent->depth >= MAX_DEPTH) {
         printf("超过最大嵌套深度（%d层）！无法添加回复。\n", MAX_DEPTH);
@@ -92,7 +135,7 @@ int addReply(CommentNode* parent, CommentNode* reply) {
 
     // 检查是否需要扩展数组
     if (parent->childCount >= parent->childCapacity) {
-        if (!growCommentArray(&parent->children, &parent->childCapacity)) {
+        if (!growNodeArray(&parent->children, &parent->childCapacity)) {
             return 0;
         }
     }
@@ -109,6 +152,10 @@ int addReply(CommentNode* parent, CommentNode* reply) {
 
 // 初始化评论系统
 void initCommentSystem(CommentSystem* system) {
+    if (system == NULL) {
+        return;
+    }
+
     system->rootComments = NULL;
     system->rootCount = 0;
     system->rootCapacity = 0;
@@ -124,7 +171,7 @@ int addRootComment(CommentSystem* system, CommentNode* comment) {
 
     // 检查是否需要扩展数组
     if (system->rootCount >= system->rootCapacity) {
-        if (!growCommentArray(&system->rootComments, &system->rootCapacity)) {
+        if (!growNodeArray(&system->rootComments, &system->rootCapacity)) {
             return 0;
         }
     }
