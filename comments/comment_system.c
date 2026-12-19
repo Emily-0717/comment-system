@@ -312,3 +312,65 @@ void displayAllComments(CommentSystem* system) {
     }
     printf("\n==============================\n\n");
 }
+
+/* ==================== 第五阶段：查找操作 ==================== */
+
+// 深度优先搜索：根据ID在当前子树中查找评论，找到返回节点指针，否则返回 NULL
+CommentNode* findCommentById(CommentNode* root, int id) {
+    if (root == NULL) {
+        return NULL;
+    }
+
+    // 当前节点匹配，直接返回
+    if (root->id == id) {
+        return root;
+    }
+
+    // 在子树中递归查找
+    for (int i = 0; i < root->childCount; i++) {
+        CommentNode* found = findCommentById(root->children[i], id);
+        if (found != NULL) {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+// 在整个系统（所有主评论组成的森林）中查找评论
+CommentNode* findCommentInSystem(CommentSystem* system, int id) {
+    if (system == NULL) {
+        return NULL;
+    }
+
+    for (int i = 0; i < system->rootCount; i++) {
+        CommentNode* found = findCommentById(system->rootComments[i], id);
+        if (found != NULL) {
+            return found;
+        }
+    }
+
+    return NULL;
+}
+
+// 查找某个作者的所有评论：命中的节点写入 results，命中数量写入 count，最多 maxResults 条
+void findCommentsByAuthor(CommentNode* root, const char* author,
+                          CommentNode** results, int* count, int maxResults) {
+    if (root == NULL || author == NULL || results == NULL || count == NULL) {
+        return;
+    }
+    if (*count >= maxResults) {
+        return;  // 结果数组已满，提前结束递归
+    }
+
+    // 当前节点匹配，加入结果数组
+    if (strcmp(root->author, author) == 0) {
+        results[*count] = root;
+        (*count)++;
+    }
+
+    // 递归查找子树
+    for (int i = 0; i < root->childCount; i++) {
+        findCommentsByAuthor(root->children[i], author, results, count, maxResults);
+    }
+}
