@@ -523,17 +523,19 @@ void likeComment(CommentNode* comment) {
 }
 
 // 读取一行输入到 dest，去掉行尾的换行符（同时兼容 Windows 的 \r\n）
-static void readLine(char* dest, size_t cap) {
+// 返回 1 表示读到内容，返回 0 表示输入已结束（EOF，例如管道读完或 Ctrl+D）
+static int readLine(char* dest, size_t cap) {
     if (dest == NULL || cap == 0) {
-        return;
+        return 0;
     }
 
     if (fgets(dest, (int)cap, stdin) == NULL) {
         dest[0] = '\0';
-        return;
+        return 0;
     }
 
     dest[strcspn(dest, "\r\n")] = '\0';
+    return 1;
 }
 
 // 输入评论信息：内容与作者
@@ -575,9 +577,12 @@ void showSearchMenu() {
 /* ==================== 第九阶段：主程序整合 ==================== */
 
 // 读取一个整数选项：整行读入再解析，非数字返回 -1，避免 scanf 把非法字符留在缓冲区里死循环
+// 返回 -2 表示输入流已结束（EOF）
 static int readChoiceInt(void) {
     char buffer[64];
-    readLine(buffer, sizeof(buffer));
+    if (!readLine(buffer, sizeof(buffer))) {
+        return -2;
+    }
 
     if (buffer[0] == '\0') {
         return -1;
@@ -633,6 +638,13 @@ int main(void) {
     while (1) {
         showMainMenu();
         choice = readChoiceInt();
+
+        // 输入流结束（Ctrl+D / Ctrl+Z 或管道读完）：正常退出，避免空转
+        if (choice == -2) {
+            printf("\n输入已结束，程序退出。\n");
+            freeCommentSystem(&system);
+            return 0;
+        }
 
         switch (choice) {
             case 1: {  // 添加主评论
@@ -693,6 +705,12 @@ int main(void) {
                 while (1) {
                     showSearchMenu();
                     subChoice = readChoiceInt();
+
+                    if (subChoice == -2) {
+                        printf("\n输入已结束，程序退出。\n");
+                        freeCommentSystem(&system);
+                        return 0;
+                    }
 
                     if (subChoice == 0) {
                         break;
@@ -770,7 +788,7 @@ int main(void) {
                             maxDepth = depth;
                         }
                     }
-                    printf("最大嵌套层数：%d\n", maxDepth);
+                    printf("最大层级数：%d（主评论算第 1 层）\n", maxDepth);
                 }
                 printf("==============================\n\n");
                 break;
