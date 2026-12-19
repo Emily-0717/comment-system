@@ -459,3 +459,88 @@ int deleteCommentFromSystem(CommentSystem* system, int id) {
     printf("评论 %d 及其所有回复已删除！\n", id);
     return 1;
 }
+
+/* ==================== 第七阶段：统计和辅助功能 ==================== */
+
+// 统计某个评论及其所有子评论的总数
+int countAllComments(CommentNode* root) {
+    if (root == NULL) {
+        return 0;
+    }
+
+    int count = 1;  // 当前节点自己
+
+    // 递归统计所有子节点
+    for (int i = 0; i < root->childCount; i++) {
+        count += countAllComments(root->children[i]);
+    }
+
+    return count;
+}
+
+// 统计系统中的总评论数（含所有层级）
+int countTotalComments(CommentSystem* system) {
+    if (system == NULL) {
+        return 0;
+    }
+
+    int total = 0;
+    for (int i = 0; i < system->rootCount; i++) {
+        total += countAllComments(system->rootComments[i]);
+    }
+    return total;
+}
+
+// 计算树的最大深度（单节点树深度为1，空树为0）
+int getTreeDepth(CommentNode* root) {
+    if (root == NULL) {
+        return 0;
+    }
+    if (root->childCount == 0) {
+        return 1;
+    }
+
+    int maxChildDepth = 0;
+    for (int i = 0; i < root->childCount; i++) {
+        int childDepth = getTreeDepth(root->children[i]);
+        if (childDepth > maxChildDepth) {
+            maxChildDepth = childDepth;
+        }
+    }
+
+    return 1 + maxChildDepth;
+}
+
+// 给评论点赞
+void likeComment(CommentNode* comment) {
+    if (comment == NULL) {
+        printf("评论不存在！\n");
+        return;
+    }
+
+    comment->likeCount++;
+    printf("评论 %d 点赞成功！当前点赞数：%d\n", comment->id, comment->likeCount);
+}
+
+// 读取一行输入到 dest，去掉行尾的换行符（同时兼容 Windows 的 \r\n）
+static void readLine(char* dest, size_t cap) {
+    if (dest == NULL || cap == 0) {
+        return;
+    }
+
+    if (fgets(dest, (int)cap, stdin) == NULL) {
+        dest[0] = '\0';
+        return;
+    }
+
+    dest[strcspn(dest, "\r\n")] = '\0';
+}
+
+// 输入评论信息：内容与作者
+void inputCommentInfo(char* content, char* author) {
+    printf("请输入评论内容：");
+    readLine(content, MAX_CONTENT_LEN);
+
+    printf("请输入作者名称：");
+    readLine(author, MAX_AUTHOR_LEN);
+}
