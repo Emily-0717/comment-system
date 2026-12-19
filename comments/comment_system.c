@@ -374,3 +374,88 @@ void findCommentsByAuthor(CommentNode* root, const char* author,
         findCommentsByAuthor(root->children[i], author, results, count, maxResults);
     }
 }
+
+/* ==================== 第六阶段：删除操作 ==================== */
+
+// 从父节点的子节点数组中移除指定子节点（只摘链，不释放内存）
+void removeFromParent(CommentNode* parent, CommentNode* child) {
+    if (parent == NULL || child == NULL) {
+        return;
+    }
+
+    // 查找子节点在数组中的下标
+    int index = -1;
+    for (int i = 0; i < parent->childCount; i++) {
+        if (parent->children[i] == child) {
+            index = i;
+            break;
+        }
+    }
+
+    if (index == -1) {
+        printf("未找到子节点！\n");
+        return;
+    }
+
+    // 后面的元素依次前移，填补空位
+    for (int i = index; i < parent->childCount - 1; i++) {
+        parent->children[i] = parent->children[i + 1];
+    }
+
+    parent->childCount--;
+    child->parent = NULL;
+}
+
+// 删除评论及其所有子评论（级联删除）
+void deleteComment(CommentNode* node) {
+    if (node == NULL) {
+        return;
+    }
+
+    // 先从后往前删除所有子评论（子节点被摘掉后 childCount 会变小，倒序遍历不会漏）
+    for (int i = node->childCount - 1; i >= 0; i--) {
+        deleteComment(node->children[i]);
+    }
+
+    // 再从父节点中摘除自己
+    if (node->parent != NULL) {
+        removeFromParent(node->parent, node);
+    }
+
+    // 释放子节点数组与节点本身
+    free(node->children);
+    node->children = NULL;
+    free(node);
+}
+
+// 从系统中删除指定ID的评论（连同它的所有回复）
+int deleteCommentFromSystem(CommentSystem* system, int id) {
+    if (system == NULL) {
+        return 0;
+    }
+
+    CommentNode* target = findCommentInSystem(system, id);
+    if (target == NULL) {
+        printf("未找到ID为 %d 的评论！\n", id);
+        return 0;
+    }
+
+    // 主评论需要先从主评论数组里摘掉，否则数组里会留下野指针
+    if (target->parent == NULL) {
+        for (int i = 0; i < system->rootCount; i++) {
+            if (system->rootComments[i] == target) {
+                for (int j = i; j < system->rootCount - 1; j++) {
+                    system->rootComments[j] = system->rootComments[j + 1];
+                }
+                system->rootCount--;
+                break;
+            }
+        }
+    }
+
+    // 删除评论及其所有子评论
+    deleteComment(target);
+
+    printf("评论 %d 及其所有回复已删除！\n", id);
+    return 1;
+}
