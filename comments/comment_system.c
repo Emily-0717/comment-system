@@ -544,3 +544,30 @@ void inputCommentInfo(char* content, char* author) {
     printf("请输入作者名称：");
     readLine(author, MAX_AUTHOR_LEN);
 }
+
+/* ==================== 第八阶段：菜单系统 ==================== */
+
+// 主菜单
+void showMainMenu() {
+    printf("\n========== 评论系统 ==========\n");
+    printf("1. 添加主评论\n");
+    printf("2. 添加回复\n");
+    printf("3. 显示所有评论\n");
+    printf("4. 查找评论\n");
+    printf("5. 删除评论\n");
+    printf("6. 点赞评论\n");
+    printf("7. 统计信息\n");
+    printf("0. 退出程序\n");
+    printf("================================\n");
+    printf("请选择操作：");
+}
+
+// 查找子菜单
+void showSearchMenu() {
+    printf("\n========== 查找评论 ==========\n");
+    printf("1. 根据ID查找\n");
+    printf("2. 根据作者查找\n");
+    printf("0. 返回主菜单\n");
+    printf("================================\n");
+    printf("请选择操作：");
+}
