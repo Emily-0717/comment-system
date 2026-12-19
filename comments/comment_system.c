@@ -571,3 +571,221 @@ void showSearchMenu() {
     printf("================================\n");
     printf("请选择操作：");
 }
+
+/* ==================== 第九阶段：主程序整合 ==================== */
+
+// 读取一个整数选项：整行读入再解析，非数字返回 -1，避免 scanf 把非法字符留在缓冲区里死循环
+static int readChoiceInt(void) {
+    char buffer[64];
+    readLine(buffer, sizeof(buffer));
+
+    if (buffer[0] == '\0') {
+        return -1;
+    }
+
+    char* end = NULL;
+    long value = strtol(buffer, &end, 10);
+
+    if (end == buffer) {
+        return -1;  // 一个数字都没读到
+    }
+    while (*end == ' ' || *end == '\t') {
+        end++;
+    }
+    if (*end != '\0') {
+        return -1;  // 数字后面还有多余字符，如 "1abc"
+    }
+
+    return (int)value;
+}
+
+// 释放整个评论系统的内存
+static void freeCommentSystem(CommentSystem* system) {
+    if (system == NULL) {
+        return;
+    }
+
+    for (int i = 0; i < system->rootCount; i++) {
+        deleteComment(system->rootComments[i]);
+    }
+
+    free(system->rootComments);
+    system->rootComments = NULL;
+    system->rootCount = 0;
+    system->rootCapacity = 0;
+}
+
+int main(void) {
+    // 1. 声明变量并初始化系统
+    CommentSystem system;
+    initCommentSystem(&system);
+
+    int choice;
+    int subChoice;
+    int commentId;
+    int parentId;
+    char content[MAX_CONTENT_LEN];
+    char author[MAX_AUTHOR_LEN];
+
+    printf("欢迎使用评论系统！\n");
+
+    // 2. 主循环
+    while (1) {
+        showMainMenu();
+        choice = readChoiceInt();
+
+        switch (choice) {
+            case 1: {  // 添加主评论
+                inputCommentInfo(content, author);
+                if (content[0] == '\0') {
+                    printf("评论内容不能为空！\n");
+                    break;
+                }
+                if (author[0] == '\0') {
+                    copyText(author, sizeof(author), "匿名");
+                }
+
+                CommentNode* newComment = createCommentNode(
+                    system.nextId++, content, author
+                );
+                if (newComment != NULL) {
+                    addRootComment(&system, newComment);
+                }
+                break;
+            }
+
+            case 2: {  // 添加回复
+                printf("请输入父评论ID：");
+                parentId = readChoiceInt();
+
+                CommentNode* parent = findCommentInSystem(&system, parentId);
+                if (parent == NULL) {
+                    printf("未找到ID为 %d 的评论！\n", parentId);
+                    break;
+                }
+
+                inputCommentInfo(content, author);
+                if (content[0] == '\0') {
+                    printf("回复内容不能为空！\n");
+                    break;
+                }
+                if (author[0] == '\0') {
+                    copyText(author, sizeof(author), "匿名");
+                }
+
+                CommentNode* newReply = createCommentNode(
+                    system.nextId++, content, author
+                );
+                if (newReply != NULL) {
+                    // 添加失败（如超过 3 层）时节点没挂上树，需要自己释放
+                    if (!addReply(parent, newReply)) {
+                        free(newReply);
+                    }
+                }
+                break;
+            }
+
+            case 3:  // 显示所有评论
+                displayAllComments(&system);
+                break;
+
+            case 4:  // 查找评论（子菜单）
+                while (1) {
+                    showSearchMenu();
+                    subChoice = readChoiceInt();
+
+                    if (subChoice == 0) {
+                        break;
+                    }
+
+                    if (subChoice == 1) {  // 根据ID查找
+                        printf("请输入评论ID：");
+                        commentId = readChoiceInt();
+
+                        CommentNode* found = findCommentInSystem(&system, commentId);
+                        if (found != NULL) {
+                            printf("\n找到评论：\n");
+                            displayComment(found, 0);
+                        } else {
+                            printf("未找到ID为 %d 的评论！\n", commentId);
+                        }
+                    } else if (subChoice == 2) {  // 根据作者查找
+                        printf("请输入作者名称：");
+                        readLine(author, sizeof(author));
+
+                        CommentNode* results[100];
+                        int count = 0;
+                        for (int i = 0; i < system.rootCount; i++) {
+                            findCommentsByAuthor(
+                                system.rootComments[i], author, results, &count, 100
+                            );
+                        }
+
+                        if (count == 0) {
+                            printf("未找到作者「%s」的评论！\n", author);
+                        } else {
+                            printf("\n%s 的所有评论（共 %d 条）：\n", author, count);
+                            for (int j = 0; j < count; j++) {
+                                displayComment(results[j], 0);
+                            }
+                        }
+                    } else {
+                        printf("无效的选择，请重新输入！\n");
+                    }
+                }
+                break;
+
+            case 5:  // 删除评论
+                printf("请输入要删除的评论ID：");
+                commentId = readChoiceInt();
+                deleteCommentFromSystem(&system, commentId);
+                break;
+
+            case 6: {  // 点赞评论
+                printf("请输入要点赞的评论ID：");
+                commentId = readChoiceInt();
+
+                CommentNode* target = findCommentInSystem(&system, commentId);
+                if (target != NULL) {
+                    likeComment(target);
+                } else {
+                    printf("未找到ID为 %d 的评论！\n", commentId);
+                }
+                break;
+            }
+
+            case 7: {  // 统计信息
+                int total = countTotalComments(&system);
+
+                printf("\n========== 统计信息 ==========\n");
+                printf("主评论数量：%d\n", system.rootCount);
+                printf("总评论数量：%d\n", total);
+                if (system.rootCount > 0) {
+                    printf("平均每主评论回复数：%.2f\n",
+                           (float)(total - system.rootCount) / system.rootCount);
+                    int maxDepth = 0;
+                    for (int i = 0; i < system.rootCount; i++) {
+                        int depth = getTreeDepth(system.rootComments[i]);
+                        if (depth > maxDepth) {
+                            maxDepth = depth;
+                        }
+                    }
+                    printf("最大嵌套层数：%d\n", maxDepth);
+                }
+                printf("==============================\n\n");
+                break;
+            }
+
+            case 0:  // 退出程序：先释放所有动态内存
+                printf("感谢使用，再见！\n");
+                freeCommentSystem(&system);
+                return 0;
+
+            default:
+                printf("无效的选择，请重新输入！\n");
+                break;
+        }
+    }
+
+    return 0;
+}
